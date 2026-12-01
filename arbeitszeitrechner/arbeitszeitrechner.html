@@ -123,13 +123,28 @@
     button.primary { background: #4f7fff; border-color: #4f7fff; color: #fff; }
     button.primary:hover { background: #3a6aee; border-color: #3a6aee; color: #fff; }
 
-    .bereinigt-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .flag {
-      font-size: 0.75rem; font-weight: 700; white-space: nowrap;
-      padding: 3px 10px; border-radius: 99px;
-      background: rgba(245,158,11,0.15); color: #b45309; border: 1px solid rgba(245,158,11,0.4);
+    .bereinigt-box {
+      margin-top: 14px;
+      padding: 14px 16px;
+      background: rgba(245,158,11,0.14);
+      border: 1px solid rgba(245,158,11,0.5);
+      border-left: 6px solid #f59e0b;
+      border-radius: 12px;
     }
-    [data-theme="dark"] .flag { color: #fbbf24; }
+    .bereinigt-box:empty { display: none; }
+    .bereinigt-title {
+      font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+      color: #b45309; margin-bottom: 6px;
+    }
+    [data-theme="dark"] .bereinigt-title { color: #fbbf24; }
+    .bereinigt-main { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .bereinigt-zeit { font-size: 1.6rem; font-weight: 700; color: var(--text); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .bereinigt-abzug {
+      font-size: 1.05rem; font-weight: 700; white-space: nowrap;
+      padding: 6px 14px; border-radius: 99px;
+      background: #d97706; color: #fff;
+    }
+    .bereinigt-sub { font-size: 0.78rem; color: var(--text-secondary); margin-top: 6px; line-height: 1.4; }
     .pause-hint { font-size: 0.78rem; color: var(--muted); margin-top: 10px; line-height: 1.5; }
     .pause-hint:empty { display: none; }
 
@@ -238,6 +253,7 @@
     <div class="live-time" id="liveArbeitszeit" style="display:none"></div>
     <div class="live-sub" id="live-sub" style="display:none"></div>
     <div class="result-text" id="ergebnis"><span class="empty-state">Noch keine Berechnung</span></div>
+    <div class="bereinigt-box" id="bereinigt-box"></div>
   </div>
 
   <div class="card" id="progress-card">
@@ -411,23 +427,29 @@ function berechneArbeitszeit() {
 
   if (sekundenArray.length % 2 === 0) {
     hideLive();
-    const bereinigt = bereinigteArbeitszeit(sekundenArray);
-    const abzug = totalSekunden - bereinigt;
-    let html = `<div>Gearbeitet: ${(totalSekunden / 3600).toFixed(2)} Stunden</div>`;
-    if (abzug > 0) {
-      html += `<div class="bereinigt-row"><span>Mit bereinigten Pausen: ${(bereinigt / 3600).toFixed(2)} Stunden</span>` +
-              `<span class="flag">&#128681; &minus;${(abzug / 3600).toFixed(2)}h</span></div>`;
-    }
-    document.getElementById('ergebnis').innerHTML = html;
+    document.getElementById('ergebnis').innerText = `Gearbeitet: ${(totalSekunden / 3600).toFixed(2)} Stunden`;
+    zeigeBereinigt(totalSekunden, bereinigteArbeitszeit(sekundenArray));
     setProgress(totalSekunden);
     updateDiamond(totalSekunden);
     return;
   }
 
-  startLiveUpdate(totalSekunden, sekundenArray.at(-1));
+  startLiveUpdate(totalSekunden, sekundenArray.at(-1), sekundenArray);
 }
 
-function startLiveUpdate(bisherSekunden, startSekunden) {
+// Auffälliger Kasten, sobald wegen fehlender/zu kurzer Pause etwas abgezogen wird.
+function zeigeBereinigt(bruttoSek, bereinigtSek) {
+  const box = document.getElementById('bereinigt-box');
+  const abzug = bruttoSek - bereinigtSek;
+  if (abzug <= 0) { box.innerHTML = ''; return; }
+  box.innerHTML =
+    `<div class="bereinigt-title">&#9888; Pause wird abgezogen</div>` +
+    `<div class="bereinigt-main"><span class="bereinigt-zeit">${(bereinigtSek / 3600).toFixed(2)} Stunden</span>` +
+    `<span class="bereinigt-abzug">&minus;${(abzug / 3600).toFixed(2)}h</span></div>` +
+    `<div class="bereinigt-sub">Mit bereinigten Pausen &ndash; pro 7h Arbeit gilt eine Pause von 30 Min, auch wenn sie nicht gestempelt wurde.</div>`;
+}
+
+function startLiveUpdate(bisherSekunden, startSekunden, sekundenArray) {
   hideLive(false);
   document.getElementById('live-badge').style.display = 'flex';
   document.getElementById('liveArbeitszeit').style.display = 'block';
@@ -459,6 +481,9 @@ function startLiveUpdate(bisherSekunden, startSekunden) {
           `Tagesziel erreicht! (+${((-verbleibend) / 3600).toFixed(2)}h)`;
       }
     }
+
+    // Laufende Arbeitsphase gilt bis jetzt als abgeschlossen, damit Pausen mitgerechnet werden.
+    zeigeBereinigt(aktuell, bereinigteArbeitszeit([...sekundenArray, Math.max(jetztSek, startSekunden)]));
 
     setProgress(aktuell);
     updateDiamond(aktuell);
@@ -522,6 +547,7 @@ function hideLive(clear = true) {
     document.getElementById('live-badge').style.display = 'none';
     document.getElementById('liveArbeitszeit').style.display = 'none';
     document.getElementById('live-sub').style.display = 'none';
+    document.getElementById('bereinigt-box').innerHTML = '';
   }
 }
 
